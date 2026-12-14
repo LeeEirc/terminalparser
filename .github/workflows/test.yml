@@ -1,0 +1,57 @@
+name: Test terminalparser
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: darwin-amd64
+            runner: macos-15-intel
+          - target: linux-amd64-glibc
+            runner: ubuntu-24.04
+          - target: linux-arm64-glibc
+            runner: ubuntu-24.04-arm
+
+    runs-on: ${{ matrix.runner }}
+    name: Test (${{ matrix.target }})
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install libghostty-vt
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        env:
+          RELEASE: ghostty-58deb5fb9250-zig-0.17.1
+          TARGET: ${{ matrix.target }}
+        run: |
+          base="https://github.com/LeeEirc/libghostty-vt/releases/download/${RELEASE}"
+          asset="libghostty-vt-${RELEASE#ghostty-}-${TARGET}.tar.gz"
+          curl -fsSL --retry 3 -O "${base}/SHA256SUMS"
+          curl -fsSL --retry 3 -O "${base}/${asset}"
+          awk -v asset="${asset}" '$2 == asset' SHA256SUMS | shasum -a 256 -c -
+          tar -xzf "${asset}"
+
+      - name: Run Go tests
+        env:
+          CGO_ENABLED: '1'
+          PKG_CONFIG_PATH: ${{ runner.temp }}/libghostty-vt/lib/pkgconfig
+        run: |
+          pkg-config --exact-version=1.1.0 libghostty-vt-static
+          go test -p 2 -count=1 ./...

@@ -10,43 +10,17 @@ PTY、本地进程和 websocket 收到的字节流都使用同一个 `TerminalVT
 ## 安装
 
 ```bash
-go get github.com/LeeEirc/terminalparser@latest
+go get github.com/LeeEirc/terminalparser@dev
 ```
 
-本包通过 cgo 使用 `go.mitchellh.com/libghostty`。`go get` 会取得全部 Go 依赖；编译
-前还需要安装 `libghostty-vt`，并让 `pkg-config` 能找到它。
+本包需要 Go 1.26 或更高版本、cgo、C 工具链、`pkg-config` 和 libghostty-vt 1.1.0。
+请从 [LeeEirc/libghostty-vt 的 Releases](https://github.com/LeeEirc/libghostty-vt/releases)
+下载 `ghostty-58deb5fb9250-zig-0.17.1` 对应平台的主包，按
+[安装说明](https://github.com/LeeEirc/libghostty-vt#安装预编译包)
+校验并解压，将包内的 `lib/pkgconfig` 目录加入 `PKG_CONFIG_PATH`。
 
-### 预编译二进制（推荐）
-
-从本仓库的 [GitHub Releases](../../releases) 下载对应平台的 `libghostty-vt-*.tar.gz`，
-解压到任意目录后即可使用：
-
-```bash
-# 解压到目标目录（以 linux-amd64 为例）
-mkdir -p /opt/libghostty-vt
-tar -xzf libghostty-vt-v1.3.1-linux-amd64.tar.gz -C /opt/libghostty-vt
-
-export PKG_CONFIG_PATH=/opt/libghostty-vt/share/pkgconfig
-go build ./...
-```
-
-可用的预编译平台：`linux-amd64`、`linux-arm64`、`darwin-amd64`、`darwin-arm64`。
-
-### 从源码构建
-
-```bash
-# 在 ghostty 源码目录中构建并安装到独立目录
-zig build -Demit-lib-vt -Doptimize=ReleaseFast --prefix /opt/libghostty-vt
-
-export PKG_CONFIG_PATH=/opt/libghostty-vt/share/pkgconfig
-go test ./...
-```
-
-默认静态链接。动态链接时使用 `-tags dynamic`，并同时配置运行时动态库搜索路径。
-libghostty-vt 的构建与交叉编译要求见
-[go-libghostty README](https://pkg.go.dev/go.mitchellh.com/libghostty#readme-usage)。
-当前版本要求 Go 1.26、cgo、C 工具链以及 libghostty-vt；不支持
-`CGO_ENABLED=0`。
+默认静态链接。使用 `-tags dynamic` 时还需配置运行时动态库搜索路径。
+运行 `go test ./...` 即可验证本机环境。
 
 ## 一次性解析
 
@@ -120,7 +94,9 @@ alternate, err := terminal.IsScreenAlternate()
 - 坐标均为零起点，与当前 libghostty API 一致。
 - `Resize` 的前两个参数是字符列/行数，后两个参数是单个字符单元的像素宽/高；像素
   信息未知时可传零。
-- 默认尺寸为 `80x24`，默认保留 1000 行滚动历史，默认裁掉非空行的行尾空格。
+- 默认尺寸为 `80x24`，默认裁掉非空行的行尾空格。
+- 滚动历史默认上限为 1000 个物理行。底层按页回收，实际保留行数可能略多。
+  `WithMaxScrollback(0)` 会完全禁用滚动历史。
 - `TerminalVT` 不应被值复制；请始终保存并传递指针。
 - 本库只解析终端的输出字节流，不启动命令、不管理 PTY，也不推断 shell prompt 或
   命令退出状态。
