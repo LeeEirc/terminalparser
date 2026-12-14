@@ -95,6 +95,53 @@ func TestCursorRowRestoresPrimaryScreen(t *testing.T) {
 	}
 }
 
+func TestCursorLogicalLineAfterEdit(t *testing.T) {
+	terminal, err := New(WithSize(8, 5), WithMaxScrollback(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+
+	// Edit the middle of three wrapped rows between two hard line breaks.
+	if _, err := terminal.Write([]byte("before\r\n$ echo  1234567890\r\nafter\x1b[3;4Hx")); err != nil {
+		t.Fatal(err)
+	}
+	line, err := terminal.CursorLogicalLine()
+	if err != nil || line != "$ echo  123x567890" {
+		t.Fatalf("CursorLogicalLine() = %q, %v", line, err)
+	}
+	row, err := terminal.CursorRow()
+	if err != nil || row != "123x5678" {
+		t.Fatalf("CursorRow() = %q, %v", row, err)
+	}
+}
+
+func TestCursorLogicalLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"blank", "previous\r\n", ""},
+		{"spaces", "  echo hi  ", "  echo hi  "},
+		{"wide character", "1234567你好", "1234567你好"},
+		{"scrollback", "echo 123456789012345", "echo 123456789012345"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			terminal, err := New(WithSize(8, 2), WithTrim(false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer terminal.Close()
+			if _, err := terminal.Write([]byte(tc.input)); err != nil {
+				t.Fatal(err)
+			}
+			line, err := terminal.CursorLogicalLine()
+			if err != nil || line != tc.want {
+				t.Fatalf("CursorLogicalLine() = %q, %v, want %q", line, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestSizeTracksResize(t *testing.T) {
 	terminal, err := New(WithSize(80, 24))
 	if err != nil {
@@ -171,6 +218,9 @@ func TestCloseIsIdempotent(t *testing.T) {
 	if _, err := terminal.CursorRow(); !errors.Is(err, ErrClosed) {
 		t.Fatalf("CursorRow() error = %v, want ErrClosed", err)
 	}
+	if _, err := terminal.CursorLogicalLine(); !errors.Is(err, ErrClosed) {
+		t.Fatalf("CursorLogicalLine() error = %v, want ErrClosed", err)
+	}
 	if _, _, err := terminal.Size(); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Size() error = %v, want ErrClosed", err)
 	}
@@ -199,6 +249,10 @@ func TestConcurrentAccess(t *testing.T) {
 				}
 				if _, err := terminal.CursorRow(); err != nil {
 					t.Errorf("CursorRow() error: %v", err)
+					return
+				}
+				if _, err := terminal.CursorLogicalLine(); err != nil {
+					t.Errorf("CursorLogicalLine() error: %v", err)
 					return
 				}
 			}

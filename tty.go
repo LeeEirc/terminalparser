@@ -273,10 +273,10 @@ func (t *TerminalVT) Close() error {
 func (t *TerminalVT) String() (string, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	return t.stringLocked(nil)
+	return t.stringLocked(nil, t.unwrap)
 }
 
-func (t *TerminalVT) stringLocked(selection *libghostty.Selection) (string, error) {
+func (t *TerminalVT) stringLocked(selection *libghostty.Selection, unwrap bool) (string, error) {
 	if t.vt == nil {
 		return "", ErrClosed
 	}
@@ -285,7 +285,7 @@ func (t *TerminalVT) stringLocked(selection *libghostty.Selection) (string, erro
 		libghostty.WithFormatterFormat(libghostty.FormatterFormatPlain),
 		libghostty.WithFormatterSelection(selection),
 		libghostty.WithFormatterTrim(t.trim),
-		libghostty.WithFormatterUnwrap(t.unwrap),
+		libghostty.WithFormatterUnwrap(unwrap),
 	)
 	if err != nil {
 		return "", err
@@ -311,6 +311,17 @@ func (t *TerminalVT) ScreenRows() ([]string, error) {
 // the cursor. Unlike ScreenRows, it formats only that row and does not walk or
 // copy the terminal's scrollback history.
 func (t *TerminalVT) CursorRow() (string, error) {
+	return t.cursorLine(false)
+}
+
+// CursorLogicalLine returns the plain-text line containing the cursor.
+// It joins soft-wrapped rows on both sides of the cursor regardless of
+// [WithUnwrap]. Only rows retained in the screen or scrollback are available.
+func (t *TerminalVT) CursorLogicalLine() (string, error) {
+	return t.cursorLine(true)
+}
+
+func (t *TerminalVT) cursorLine(logical bool) (string, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 
@@ -332,6 +343,18 @@ func (t *TerminalVT) CursorRow() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if logical {
+		line, err := t.vt.SelectLine(libghostty.SelectLineOptions{
+			Ref: start,
+			// Preserve typed spaces and let the formatter handle WithTrim.
+			Whitespace: []uint32{0},
+		})
+		if err != nil || line == nil {
+			// A nil formatter selection would include the entire screen.
+			return "", err
+		}
+		return t.stringLocked(line, true)
+	}
 	end, err := t.vt.GridRef(libghostty.Point{
 		Tag: libghostty.PointTagActive,
 		X:   columns - 1,
@@ -340,7 +363,7 @@ func (t *TerminalVT) CursorRow() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return t.stringLocked(&libghostty.Selection{Start: *start, End: *end})
+	return t.stringLocked(&libghostty.Selection{Start: *start, End: *end}, t.unwrap)
 }
 
 // Size returns the current terminal dimensions in character cells.
