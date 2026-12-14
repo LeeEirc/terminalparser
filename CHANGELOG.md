@@ -2,7 +2,7 @@
 
 本文记录 `terminalparser` 对外可观察的变化。日期使用 `YYYY-MM-DD`。
 
-## Unreleased - 2026-07-11
+## Unreleased - 2026-12-13
 
 ### Added
 
@@ -19,9 +19,9 @@
 - 对照 `dev` 分支移除了手写 VTE 状态机的实现方式，统一由当前 libghostty-vt
   解析 ANSI/VT 字节流。不再维护 `MongoShParser`、`TmuxParser`、`USqlParser`、
   `WindowsParser` 等针对调用场景的重复解析器。
-- libghostty 从 `b203652ca87e` 升级并固定到 2026-07-10 的
-  `102a50836ce6`（Go 模块版本
-  `v0.0.0-20260710165742-102a50836ce6`）。
+- 适配 libghostty-vt 1.1.0，Go 绑定更新至 `v0.0.0-20261210190507-cb560b30038f`。
+  `CursorRow` 使用选区格式化接口，仍只读取光标所在的物理行。
+- `WithMaxScrollback` 按物理行限制历史，按页回收。设为 0 时完全禁用历史。
 - `TerminalVT` 现在封装并串行化所有底层终端访问；`Close` 改为幂等。
 - `NewTerminalVT` 保留为兼容构造函数，但默认启用 1000 行滚动历史；新代码推荐
   `New(WithSize(...))`。
@@ -43,6 +43,6 @@
 
 ### Build
 
-- 最低 Go 版本为 1.26。
-- 通过 cgo 链接 libghostty-vt。`go get` 可直接取得模块，但最终构建仍必须按上游要求
-  提供 libghostty-vt 和 `pkg-config`；此限制来自 libghostty Go 绑定。
+- 最低 Go 版本为 1.26。编译时需要 cgo、libghostty-vt 1.1.0 和 `pkg-config`。
+- 原生库的构建和发布由 [LeeEirc/libghostty-vt](https://github.com/LeeEirc/libghostty-vt) 维护。
+  本仓库的 CI 校验并使用对应平台的预编译包运行 Go 测试。

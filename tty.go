@@ -2,6 +2,7 @@ package terminalparser
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"sync"
 
@@ -72,8 +73,8 @@ func WithSize(columns, rows uint16) Option {
 	})
 }
 
-// WithMaxScrollback sets the maximum number of history rows retained by the
-// primary screen. A value of zero disables scrollback.
+// WithMaxScrollback sets the approximate number of history rows retained by
+// the primary screen. History is pruned in pages. Zero disables scrollback.
 func WithMaxScrollback(rows uint) Option {
 	return optionFunc(func(cfg *config) error {
 		cfg.maxScrollback = rows
@@ -114,9 +115,16 @@ func New(opts ...Option) (*TerminalVT, error) {
 		}
 	}
 
+	// The default byte limit can prune history before the requested row limit.
+	// Only a zero byte limit disables scrollback entirely.
+	maxBytes := uint(math.MaxUint)
+	if cfg.maxScrollback == 0 {
+		maxBytes = 0
+	}
 	vt, err := libghostty.NewTerminal(
 		libghostty.WithSize(cfg.columns, cfg.rows),
-		libghostty.WithMaxScrollback(cfg.maxScrollback),
+		libghostty.WithMaxScrollbackBytes(maxBytes),
+		libghostty.WithMaxScrollbackLines(cfg.maxScrollback),
 	)
 	if err != nil {
 		return nil, err
@@ -265,16 +273,17 @@ func (t *TerminalVT) Close() error {
 func (t *TerminalVT) String() (string, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	return t.stringLocked()
+	return t.stringLocked(nil)
 }
 
-func (t *TerminalVT) stringLocked() (string, error) {
+func (t *TerminalVT) stringLocked(selection *libghostty.Selection) (string, error) {
 	if t.vt == nil {
 		return "", ErrClosed
 	}
 
 	formatter, err := libghostty.NewFormatter(t.vt,
 		libghostty.WithFormatterFormat(libghostty.FormatterFormatPlain),
+		libghostty.WithFormatterSelection(selection),
 		libghostty.WithFormatterTrim(t.trim),
 		libghostty.WithFormatterUnwrap(t.unwrap),
 	)
@@ -288,10 +297,7 @@ func (t *TerminalVT) stringLocked() (string, error) {
 // ScreenRows returns the same formatted snapshot as [TerminalVT.String], split
 // on newline boundaries. An empty screen is returned as an empty slice.
 func (t *TerminalVT) ScreenRows() ([]string, error) {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-
-	screen, err := t.stringLocked()
+	screen, err := t.String()
 	if err != nil {
 		return nil, err
 	}
@@ -334,13 +340,7 @@ func (t *TerminalVT) CursorRow() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	selection := &libghostty.Selection{Start: *start, End: *end}
-	return t.vt.SelectionFormatString(
-		libghostty.WithSelection(selection),
-		libghostty.WithSelectionFormat(libghostty.FormatterFormatPlain),
-		libghostty.WithSelectionTrim(t.trim),
-		libghostty.WithSelectionUnwrap(t.unwrap),
-	)
+	return t.stringLocked(&libghostty.Selection{Start: *start, End: *end})
 }
 
 // Size returns the current terminal dimensions in character cells.

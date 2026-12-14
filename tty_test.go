@@ -225,21 +225,31 @@ func TestParseOutputCompatibility(t *testing.T) {
 
 func TestParseIncludesScrollback(t *testing.T) {
 	var input strings.Builder
-	for index := range 30 {
+	// Span multiple pages so the default byte limit would discard early rows.
+	for index := range 1000 {
 		fmt.Fprintf(&input, "line-%02d\r\n", index)
 	}
 
 	rows, err := Parse(
 		[]byte(input.String()),
-		WithSize(20, 3),
-		WithMaxScrollback(100),
+		WithSize(200, 3),
+		WithMaxScrollback(1000),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	output := strings.Join(rows, "\n")
-	if !strings.Contains(output, "line-00") || !strings.Contains(output, "line-29") {
-		t.Fatalf("Parse() did not retain the full configured history: %q", output)
+	if len(rows) < 1000 || rows[0] != "line-00" || rows[999] != "line-999" {
+		t.Fatalf("Parse() did not retain the full history, got %d rows", len(rows))
+	}
+}
+
+func TestParseDisablesScrollback(t *testing.T) {
+	output, err := ParseString([]byte("one\r\ntwo\r\nthree"), WithSize(10, 2), WithMaxScrollback(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output != "two\nthree" {
+		t.Fatalf("ParseString() with scrollback disabled = %q", output)
 	}
 }
 
