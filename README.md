@@ -76,6 +76,7 @@ if _, err := terminal.Write(chunk); err != nil {
 text, err := terminal.String()
 rows, err := terminal.ScreenRows()
 cursorRow, err := terminal.CursorRow()
+cursorLine, err := terminal.CursorLogicalLine()
 columns, rowsCount, err := terminal.Size()
 title, err := terminal.Title()
 x, err := terminal.CursorX()
@@ -83,11 +84,16 @@ y, err := terminal.CursorY()
 alternate, err := terminal.IsScreenAlternate()
 ```
 
-`String`/`ScreenRows` 是调用时刻的完整快照；只需要命令行光标所在行时应使用
-`CursorRow`，它不会遍历或复制 scrollback。`Size` 返回当前列数和行数，并会反映最近
-一次 `Resize`。`WithTrim` 控制行尾空格，`WithUnwrap`
-控制是否合并由终端宽度造成的软换行。所有读取、写入、缩放、重置和关闭操作均由库
-内部串行化；`Close` 可重复调用，关闭后的操作返回 `ErrClosed`。
+`String` 和 `ScreenRows` 返回调用时刻的完整快照。`WithUnwrap` 控制快照是否合并
+因终端宽度不足产生的自动折行。只读取光标所在行时，可以按需选择以下方法。
+
+- `CursorRow` 只返回光标所在的物理行，不遍历滚动历史。
+- `CursorLogicalLine` 将光标所在行前后的自动折行合并，遇到显式换行就停止。
+  它不受 `WithUnwrap` 影响，只能读取屏幕和滚动历史中仍保留的内容。
+
+`WithTrim` 控制行尾空格。`Size` 返回最近一次 `Resize` 后的当前列数和行数。
+所有读取、写入、缩放、重置和关闭操作均由库内部串行化。`Close` 可重复调用，
+关闭后的操作返回 `ErrClosed`。
 
 ## API 约定
 
